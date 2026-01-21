@@ -16,10 +16,8 @@ pygame.display.set_caption("Whack-A-Zombie")
 # Replace UI cursor
 pygame.mouse.set_visible(False)
 
-
 # Fps
 clock = pygame.time.Clock()
-
 
 # Load assets
 background = pygame.image.load('images/background_2.png')
@@ -57,26 +55,21 @@ hit_sound.set_volume(0.2)
 score_sound = pygame.mixer.Sound("sounds/score_sound.mp3")
 score_sound.set_volume(0.2)
 
-
-
-# Zombie life time
-LifE_TIME = 800
-spawn_time = 0
-hide_time = 0
-active = False
-speed = 1
-visible_time = 800
-
-
 # Font
 font = pygame.font.Font("fonts/lazy_dog.ttf", 36)
 timer_title = font.render("Timer:", True, BLACK)
 score_title = font.render("Score:", True, BLACK)
 time_up = font.render("Time's Up!", True, YELLOW)
 
-
 # position Hole
-hole_pos = [(1,350), (150,400), (300,370), (150,300), (1,250), (300,250)]
+hole_pos = [(1,350), (150,400), (300,370), (150,280), (1,230), (300,230)]
+
+# Zombie life time
+LifE_TIME = 800
+spawn_time = 0
+SPAWN_INTERVAL = 1500  # 1.5 giây
+speed = 3
+visible_time = 800
 
 # Zombie class
 class Zombie(pygame.sprite.Sprite):
@@ -88,7 +81,7 @@ class Zombie(pygame.sprite.Sprite):
         for i in range(0,5):
             img = pygame.image.load(f'images/zombie_{i}.png')
             img_scale = pygame.transform.scale(img, (150, 200))
-            img_scale = img_scale.subsurface(pygame.Rect(0, 0, 150, 120))
+            img_scale = img_scale.subsurface(pygame.Rect(0, 0, 150, 100))
             self.images.append(img_scale)
             
             img_stun = pygame.image.load(f'images/zombie_stun_{i}.png')
@@ -97,43 +90,111 @@ class Zombie(pygame.sprite.Sprite):
             self.images_stun.append(img_stun_scale)
         
         self.index = 0
-        self.image = self.images[self.index]
-        self.rect = self.image.get_rect()
+        self.image = None
+        self.rect = None
+        self.sub_image = None
+        self.pos = None
         
         self.life_time =  LifE_TIME
         self.spawn_time = 0
         self.state = "normal"
+        self.active = True
         
+        self.current_top = 0
+        self.target_top = 0 
         
+        self.state_visible = "hidden"  # hidden, popping, visible, retracting
+        self.speed = speed
+        self.visible_time = visible_time
+        self.timer = 0
         
+        self.hide = 0
+          
     def spawn(self):        
         # choose random position
         self.pos = random.choice(hole_pos)
+        # self.pos = (1, 350)
+        
+        self.state_visible = "popping"
+        self.timer = pygame.time.get_ticks()
         
         self.image = self.images[self.index]
         
-        self.rect = self.image.get_rect()
-        self.rect.topleft = (self.pos[0] + 10, self.pos[1] - 65)        
+        self.current_top = self.pos[1] + self.image.get_height()//2 + 10  # dưới hố
+        self.target_top = self.pos[1] + self.image.get_height()//2 - 90  # vị trí nổi lên
         
+        
+        self.rect = self.image.get_rect()
+        self.rect.top = self.current_top
+        self.rect.left = self.pos[0] + 30
+                
         # set spawn time and active status
         self.spawn_time = pygame.time.get_ticks()
+        
+        self.sub_image = self.image.subsurface((0, 0, self.image.get_width(),0))
 
     def hit(self):
         if self.state == "normal":
             self.state = "hit"
             self.image = self.images_stun[self.index]
             self.timer = pygame.time.get_ticks()
+            self.sub_image = self.image
+            self.state_visible = "retracting"
+    
+    # def kill():
+    #     pass
+    
+    def visiblity(self):
+        now = pygame.time.get_ticks()
+        if self.state_visible == "hidden":
+            # if now - self.timer > 2000:  # delay 1s trước khi pop
+                self.spawn()
+        
+        elif self.state_visible == "popping":
+            self.current_top -= self.speed  # di chuyển lên
+            if self.current_top <= self.target_top:
+                self.current_top = self.target_top
+                self.state_visible = "visible"
+                self.timer = now
+                print("visible")
+     
+            if self.hide + speed < self.image.get_height():
+                self.hide += speed
+            self.sub_image = self.image.subsurface((0, 0, self.image.get_width(), self.hide))
+            
+            self.rect.top = self.current_top
+           
+        elif self.state_visible == "visible":
+            if now - self.timer >= self.visible_time:
+                self.state_visible = "retracting"
+                # self.state_visible = "hidden"
+                # self.hide = 0
+                
+        elif self.state_visible == "retracting":
+            self.current_top += self.speed  # chui xuống
+            if self.current_top >= self.pos[1] + self.image.get_height():
+                self.current_top = self.pos[1] + self.image.get_height()
+                self.state_visible = "hidden"
+                self.timer = now
+            self.rect.top = self.current_top
+            if self.hide - speed > 0:
+                self.hide -= speed
+            self.sub_image = self.image.subsurface((0, 0, self.image.get_width(), self.hide))
     
     def update(self):
         now = pygame.time.get_ticks()
+        self.visiblity()
+                
         # Handle zombie visibility
-        if self.state == "normal" and now - self.spawn_time > self.life_time:
-            self.spawn()
+        if self.state == "normal":
+            # if now - self.spawn_time > self.life_time:
+            self.visiblity()
+                
         elif self.state == "hit" and now - self.timer > 300:  # 0.3s hiệu ứng hit
             self.state = "normal"
-            # # choose random image
+            # choose random image
             self.index = random.randint(0, 4)
-            self.image = self.images[self.index]
+            # self.kill()
                
 # Malet class
 class Malet(pygame.sprite.Sprite):
@@ -167,7 +228,6 @@ class Hole(pygame.sprite.Sprite):
         self.image = image
         self.rect = self.image.get_rect(topleft=(x, y))
 
-
 # Create sprite groups - Zombie
 zombie_group = pygame.sprite.Group()
 zombie = Zombie()
@@ -193,16 +253,17 @@ miss = 0
 
 # Timer
 start_ticks = 0
-TOTAL_TIME = 10 * 1000  # 10 giây (ms)
+TOTAL_TIME = 20
+count_time = TOTAL_TIME
 
 
 #Main game loop
 run = True
 i = 0
 while run:
-    clock.tick(FPS)
+    dt = clock.tick(FPS)
     
-    # Draw background
+    # # Draw background
     screen.blit(background, (0, 0))
     
     # Draw Tilte 
@@ -216,53 +277,22 @@ while run:
     # Draw holes
     Hole_group.draw(screen)
     
-    # Draw zombie
-    zombie_group.draw(screen)
-    zombie_group.update()
-    
-    
-    if not game_start and active == False:
-        time_start = font.render(str(10), True, BLACK)
-        screen.blit(time_start, (40, 40))
-    
-        screen.blit(overlay, (0, 0))
-        screen.blit(start_btn_scale, (150, 200))
-        
-        screen.blit(title_game_scale, (50, 50))
-        
-    if game_start == False and active == True:
-        screen.blit(title_game_scale, (50, 0))
-        
-        time_start = font.render(str(0), True, BLACK)
-        screen.blit(time_start, (40, 40))
-        
-        screen.blit(overlay, (0, 0))
-        screen.blit(time_up, (180, 200))
-        final_score = font.render(f"Hit: {score}", True, YELLOW)
-        screen.blit(final_score, (200, 250))
-        final_score = font.render(f"Miss: {miss}", True, YELLOW)
-        screen.blit(final_score, (190, 300))
-        screen.blit(restart_btn_scale, (150, 300))  
-        
+
     if game_start: 
         screen.blit(title_game_scale, (50, 0))
         
         # Draw Timer
         now = pygame.time.get_ticks()
         elapsed = now - start_ticks
-        remaining_ms = max(TOTAL_TIME - elapsed, 0)
+        remaining_ms = max(TOTAL_TIME * 1000 - elapsed, 0)
         remaining_sec = remaining_ms // 1000  # chuyển sang giây
+        count_time = remaining_sec
         timer_count = font.render(str(remaining_sec), True, BLACK)
         screen.blit(timer_count, (45, 40))
         
         if remaining_sec <= 0:
             game_start = False  
-    
-    # Draw malet
-    Malet_group.draw(screen)
-    Malet_group.update() 
-            
-    
+
     # Handle zombie visibility
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
@@ -296,7 +326,42 @@ while run:
                 else:
                     miss += 1
                     print("Miss!")
-
+    
+    # zombie_group.draw(screen)
+    for zombie in zombie_group:
+        if zombie.state_visible != "hidden":  
+            screen.blit(zombie.sub_image, zombie.rect)
+            
+    zombie_group.update()
+    
+    if not game_start and active == False:
+        time_start = font.render(str(TOTAL_TIME), True, BLACK)
+        screen.blit(time_start, (40, 40))
+    
+        screen.blit(overlay, (0, 0))
+        screen.blit(start_btn_scale, (150, 200))
+        
+        screen.blit(title_game_scale, (50, 50))
+        
+    
+    if game_start == False and active == True:
+        screen.blit(title_game_scale, (50, 0))
+        
+        time_start = font.render(str(0), True, BLACK)
+        screen.blit(time_start, (40, 40))
+        
+        screen.blit(overlay, (0, 0))
+        screen.blit(time_up, (180, 200))
+        final_score = font.render(f"Hit: {score}", True, YELLOW)
+        screen.blit(final_score, (200, 250))
+        final_score = font.render(f"Miss: {miss}", True, YELLOW)
+        screen.blit(final_score, (190, 300))
+        screen.blit(restart_btn_scale, (150, 300))  
+        
+    # Draw malet
+    Malet_group.draw(screen)
+    Malet_group.update()
+    
     pygame.display.update()
     
 pygame.quit()

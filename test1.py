@@ -1,130 +1,68 @@
-import pygame, sys
+import pygame
+import random
 
-SCREEN_WIDTH = 500
-SCREEN_HEIGHT = 500
-FPS = 60
-
+# --- Khởi tạo Pygame ---
 pygame.init()
+SCREEN_WIDTH, SCREEN_HEIGHT = 500, 400
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+pygame.display.set_caption("Whack-a-Zombie Example")
 clock = pygame.time.Clock()
 
-# Load hố
-hole_img = pygame.image.load("images/hole.png").convert_alpha()
-hole_img = pygame.transform.scale(hole_img, (150, 200))
+# --- Vị trí các lỗ ---
+positions = [(50, 100), (150, 100), (250, 100),
+             (350, 100), (100, 250), (250, 250)]
 
-
-full_image = pygame.image.load("images/zombie_0.png").convert_alpha()
-full_image = pygame.transform.scale(full_image, (150, 200))
-
-print(hole_img.get_height())
-print(full_image.get_height())
-
-
-
-class Popup(pygame.sprite.Sprite):
-    def __init__(self, hole_pos, speed=5, visible_time=1000):
+# --- Zombie Class ---
+class Zombie(pygame.sprite.Sprite):
+    def __init__(self, pos):
         super().__init__()
-        # 1 ảnh duy nhất
-        self.full_image = pygame.image.load("images/zombie_0.png").convert_alpha()
-        self.full_image = pygame.transform.scale(self.full_image, (150, 200))
-        
-        self.image = None
-        self.sub_image = None
-        self.rect = None
-        
-        # # Vị trí hố
-        self.hole_pos = (100, 200)
-        self.current_top = 0
-        self.target_top = self.hole_pos[1] + self.full_image.get_height()//2 - 150  # vị trí nổi lên
-        
-        self.a = 0
-        
-        
-        # # Trạng thái
-        self.state = "hidden"  # hidden, popping, visible, retracting
-        self.speed = speed
-        self.visible_time = visible_time
-        self.timer = 0
+        self.image = pygame.Surface((50, 50))
+        self.image.fill((0, 255, 0))
+        self.rect = self.image.get_rect(topleft=pos)
+        self.timer = 0  # thời gian zombie hiện
+        self.active = True
 
-    def spawn(self):
-        self.state = "popping"
-        self.timer = pygame.time.get_ticks()
-        
-        self.current_top = self.hole_pos[1] + self.full_image.get_height()//2 - 30  # dưới hố
-        
-        self.image = self.full_image
-        self.rect = self.image.get_rect()
-        self.rect.left = self.hole_pos[0] - 5
-        self.rect.top = self.current_top
-        
-        self.sub_image = self.image.subsurface((0, 40, self.full_image.get_width(), 0))
+    def update(self, dt):
+        if self.active:
+            self.timer += dt
+            if self.timer > 2000:  # zombie biến mất sau 2 giây
+                self.kill()  # remove khỏi group
 
+# --- Sprite Group ---
+zombie_group = pygame.sprite.Group()
 
-    def update(self):
-        now = pygame.time.get_ticks()
-        
-        if self.state == "hidden":
-            if now - self.timer > 2000:  # delay 1s trước khi pop
-                self.spawn()
+# --- Spawn Timer ---
+spawn_timer = 0
+SPAWN_INTERVAL = 1500  # 1.5 giây
 
-        elif self.state == "popping":
-            self.current_top -= self.speed  # di chuyển lên
-            
-            if self.current_top <= self.target_top:
-                self.current_top = self.target_top
-                self.state = "visible"
-                self.timer = now
-                print("visible")
-     
-            if self.a < self.full_image.get_height():
-                self.a += 6.5
-            self.sub_image = self.image.subsurface((0, 0, self.full_image.get_width(), self.a))
-            
-            self.rect.top = self.current_top
-            
-
-        elif self.state == "visible":
-            if now - self.timer >= self.visible_time:
-                self.state = "retracting"
-                
-        elif self.state == "retracting":
-            self.current_top += self.speed  # chui xuống
-            if self.current_top >= self.hole_pos[1] + self.full_image.get_height():
-                self.current_top = self.hole_pos[1] + self.full_image.get_height()
-                self.state = "hidden"
-                self.timer = now
-            self.rect.top = self.current_top
-            if self.a > 0:
-                self.a -= 6.5
-            self.sub_image = self.image.subsurface((0, 0, self.full_image.get_width(), self.a))
-
-# # --- Main ---
-popup_group = pygame.sprite.Group()
-popup = Popup((100, 200))  # miệng hố
-popup_group.add(popup)
-
+# --- Game Loop ---
 running = True
-now = 0 
 while running:
-    clock.tick(FPS)
-    now = pygame.time.get_ticks()
+    dt = clock.tick(60)  # mili giây mỗi frame
+    
+    # --- Xử lý sự kiện ---
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            for zombie in zombie_group:
+                if zombie.rect.collidepoint(event.pos):
+                    zombie.kill()  # đập zombie
+                    print("Hit!")
 
-    screen.fill((255, 255, 255))
-    delay = 1000
-    
-    screen.blit(hole_img, (100, 200))
-    
-    # Vẽ zombie trước
-    for sprite in popup_group:
-        if sprite.state != "hidden":
-            screen.blit(sprite.sub_image, sprite.rect)
+    # --- Spawn zombie 2 vị trí ngẫu nhiên ---
+    spawn_timer += dt
+    if spawn_timer > SPAWN_INTERVAL:
+        pos1, pos2 = random.sample(positions, 2)
+        zombie_group.add(Zombie(pos1), Zombie(pos2))
+        spawn_timer = 0
 
-    popup_group.update()
-    
-    pygame.display.update()
+    # --- Update zombies ---
+    zombie_group.update(dt)
+
+    # --- Vẽ ---
+    screen.fill((50, 50, 50))  # background màu xám
+    zombie_group.draw(screen)
+    pygame.display.flip()
 
 pygame.quit()
-sys.exit()
