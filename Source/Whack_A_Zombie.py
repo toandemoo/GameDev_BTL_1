@@ -72,8 +72,8 @@ hole_pos = [(1,350), (150,400), (300,370), (150,280), (1,230), (300,230)]
 LifE_TIME = 800
 spawn_time = 0
 SPAWN_INTERVAL = 1500  # 1.5 giây
-speed = 3
-visible_time = 800
+speed = 5
+visible_time = 250
 
 # Zombie class
 class Zombie(pygame.sprite.Sprite):
@@ -223,6 +223,9 @@ class Hole(pygame.sprite.Sprite):
         self.occupied = False
         self.x = x
         self.y = y
+    
+    def reset(self):
+        self.occupied = False
 
 # Create sprite groups
 zombie_group = pygame.sprite.Group()
@@ -266,6 +269,11 @@ while run:
 
     # Draw holes
     Hole_group.draw(screen)
+
+    # if game_start == True and pygame.time.get_ticks() - start_ticks < 5000:
+    #     final_score = font.render(f"Ready!", True, YELLOW)
+    #     screen.blit(final_score, (200, 250))
+    #     print("ready")
     
 
     if game_start: 
@@ -281,11 +289,15 @@ while run:
         screen.blit(timer_count, (45, 40))
         
         if remaining_sec <= 0:
-            game_start = False 
+            game_start = False
+            count_time = TOTAL_TIME
+            zombie_group.empty()
+            for hole in Hole_group:
+                hole.reset() 
             end_sound.play() 
 
     # Handle zombie visibility
-    for event in pygame.event.get():
+    for event in pygame.event.get():        
         if event.type == pygame.QUIT:
             run = False
         
@@ -308,23 +320,26 @@ while run:
                     print("Game Restarted!")
             
             elif game_start:
-                temp = True
                 for zombie in zombie_group:
-                    if zombie.state == "normal" and zombie.rect.collidepoint(event.pos):
-                        score += 1
-                        score_sound.play()
-                        message = "Hit!"
-                        message_timer = 250
-                        zombie.active = False
-                        zombie.hit()
-                        temp = False
-                if temp:
-                    miss += 1
-                    message_timer = 250
-                    message = "Miss!"
-    
+                    if zombie.state == "normal":
+                        if zombie.state_visible == "hidden":
+                            continue
+                        if zombie.rect.collidepoint(event.pos):
+                            score += 1
+                            score_sound.play()
+                            message = "Hit!"
+                            message_timer = 250
+                            zombie.active = False
+                            zombie.hit()
+                            break
+                        else:
+                            miss += 1
+                            message_timer = 250
+                            message = "Miss!"
+                            break
+        
     spawn_time += dt
-    if spawn_time > SPAWN_INTERVAL:
+    if spawn_time > SPAWN_INTERVAL and game_start == True:
         if count_time >= 5 and len(zombie_group) < 1:
             free_holes = [h for h in Hole_group if not h.occupied]
             pos1 = random.choice(free_holes)
@@ -345,7 +360,8 @@ while run:
             screen.blit(zombie.sub_image, zombie.rect)
     zombie_group.update()
     
-    if not game_start and active == False:
+    
+    if game_start == False and active == False:
         time_start = font.render(str(TOTAL_TIME), True, BLACK)
         screen.blit(time_start, (40, 40))
     
@@ -367,8 +383,8 @@ while run:
         final_score = font.render(f"Miss: {miss}", True, YELLOW)
         screen.blit(final_score, (190, 300))
         screen.blit(restart_btn_scale, (150, 300))  
-        
-    if message_timer > 0:
+                
+    if game_start == True and message_timer > 0:
         text_surface = font.render(message, True, (255,0,0))
         screen.blit(text_surface, (SCREEN_WIDTH//2 - text_surface.get_width()//2, 180))
         message_timer -= dt    
